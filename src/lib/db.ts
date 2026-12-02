@@ -436,6 +436,8 @@ async function seedDemoGroups(userId: string): Promise<void> {
   ];
 
   await insertSeedExpenses(loftId, loftMemberIds, loftExpenses);
+  // Ensure Lisbon Architecture Trip is the most recently updated default demo group
+  await sql`UPDATE sl_groups SET updated_at = NOW() + INTERVAL '5 seconds' WHERE id = ${lisbonId}`;
 }
 
 async function insertSeedExpenses(

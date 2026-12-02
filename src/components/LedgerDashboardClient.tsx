@@ -525,7 +525,7 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
             </div>
           )}
 
-          {loadingGroups ? (
+          {loadingGroups || (selectedGroupId && !detail) ? (
             <div className="space-y-4">
               <div className="h-24 animate-pulse rounded-xl border border-[#232830] bg-[#13171D]" />
               <div className="h-80 animate-pulse rounded-xl border border-[#232830] bg-[#13171D]" />

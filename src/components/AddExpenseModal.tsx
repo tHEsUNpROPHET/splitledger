@@ -168,10 +168,10 @@ export function AddExpenseModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#232830] bg-[#13171D] p-6 shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-[#232830] bg-[#13171D] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#222831] pb-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#222831] px-6 py-4">
           <h2 className="text-sm font-semibold text-[#F3F5F8]">Add Group Expense</h2>
           <button
             type="button"
@@ -184,7 +184,8 @@ export function AddExpenseModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="sm:col-span-2">
               <label htmlFor="ae-title" className="mb-1.5 block text-xs font-medium text-[#949BA8]">
@@ -452,8 +453,9 @@ export function AddExpenseModal({
               {error}
             </div>
           )}
+          </div>
 
-          <div className="flex justify-end gap-2 border-t border-[#222831] pt-4">
+          <div className="flex shrink-0 justify-end gap-2 border-t border-[#222831] bg-[#10141A] px-6 py-3.5">
             <button
               type="button"
               onClick={onClose}
