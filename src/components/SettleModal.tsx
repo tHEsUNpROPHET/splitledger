@@ -156,7 +156,12 @@ export function SettleModal({
                 className="w-full rounded-lg border border-[#252B35] bg-[#0D0F12] px-2.5 py-2 text-xs text-rose-300 focus:border-amber-400 focus:outline-none"
               >
                 {members.map((m) => (
-                  <option key={m.id} value={m.id} className="text-[#F3F5F8]">
+                  <option
+                    key={m.id}
+                    value={m.id}
+                    disabled={m.id === toMemberId}
+                    className="bg-[#13171D] text-[#F3F5F8] disabled:text-[#4B5563]"
+                  >
                     {m.name}
                   </option>
                 ))}
@@ -182,7 +187,12 @@ export function SettleModal({
                 className="w-full rounded-lg border border-[#252B35] bg-[#0D0F12] px-2.5 py-2 text-xs text-emerald-300 focus:border-amber-400 focus:outline-none"
               >
                 {members.map((m) => (
-                  <option key={m.id} value={m.id} className="text-[#F3F5F8]">
+                  <option
+                    key={m.id}
+                    value={m.id}
+                    disabled={m.id === fromMemberId}
+                    className="bg-[#13171D] text-[#F3F5F8] disabled:text-[#4B5563]"
+                  >
                     {m.name}
                   </option>
                 ))}
