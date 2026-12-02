@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, CheckCircle2, Shuffle, Split, Users } from "lucide-react";
 import { loadPublicGroupBySlug } from "@/lib/group-loader";
 import { formatMoney } from "@/lib/utils";
+import { DebtGraphVisualizer } from "@/components/DebtGraphVisualizer";
 
 export const dynamic = "force-dynamic";
 
@@ -164,6 +165,14 @@ export default async function PublicGroupSummaryPage({
             </div>
           </section>
         </div>
+
+        <DebtGraphVisualizer
+          currency={currency}
+          balances={ledger.balances}
+          rawTransfers={ledger.rawTransfers}
+          simplifiedTransfers={ledger.transfers}
+          transferReductionPct={ledger.transferReductionPct}
+        />
 
         {/* Expense Ledger */}
         <section className="rounded-xl border border-[#232830] bg-[#13171D] overflow-hidden">

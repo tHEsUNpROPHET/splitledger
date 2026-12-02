@@ -14,10 +14,14 @@ import {
   Globe,
   Home,
   LogOut,
+  MessageSquare,
+  Pencil,
   Plus,
   Receipt,
   RotateCcw,
+  Save,
   Search,
+  Settings2,
   Share2,
   Shuffle,
   Split,
@@ -27,7 +31,10 @@ import {
   Wallet,
 } from "lucide-react";
 import {
+  CURRENCIES,
   EXPENSE_CATEGORIES,
+  type CurrencyCode,
+  type ExpenseRecord,
   type GroupDetailPayload,
   type GroupRecord,
   type SimplifiedTransfer,
@@ -38,6 +45,7 @@ import { CreateGroupModal } from "./CreateGroupModal";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { SettleModal } from "./SettleModal";
 import { LedgerCharts } from "./LedgerCharts";
+import { DebtGraphVisualizer } from "./DebtGraphVisualizer";
 
 interface LedgerDashboardClientProps {
   user: { id: string; name: string; email: string };
@@ -65,17 +73,27 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
   const [createGroupKey, setCreateGroupKey] = useState(0);
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
   const [addExpenseKey, setAddExpenseKey] = useState(0);
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [settleOpen, setSettleOpen] = useState(false);
   const [settleKey, setSettleKey] = useState(0);
   const [prefillTransfer, setPrefillTransfer] = useState<SimplifiedTransfer | null>(null);
 
-  // Inline member add & share copy
+  // Inline member add, group settings edit, & reminder copy
   const [newMemberName, setNewMemberName] = useState("");
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [addingMember, setAddingMember] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [copiedReminderKey, setCopiedReminderKey] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [resettingDemo, setResettingDemo] = useState(false);
+
+  // Inline Group Settings state
+  const [editGroupName, setEditGroupName] = useState("");
+  const [editGroupDesc, setEditGroupDesc] = useState("");
+  const [editGroupCurrency, setEditGroupCurrency] = useState<CurrencyCode>("EUR");
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsSavedMsg, setSettingsSavedMsg] = useState<string | null>(null);
 
   const detailSeqRef = useRef(0);
   const detailAbortRef = useRef<AbortController | null>(null);
@@ -96,6 +114,10 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
         const payload = (await res.json()) as GroupDetailPayload;
         if (seq === detailSeqRef.current) {
           setDetail(payload);
+          setEditGroupName(payload.group.name);
+          setEditGroupDesc(payload.group.description ?? "");
+          setEditGroupCurrency((payload.group.currency as CurrencyCode) || "EUR");
+          setSettingsSavedMsg(null);
         }
       }
     } catch (err) {
@@ -264,11 +286,63 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
 
   async function handleCopyShareLink() {
     if (!detail) return;
-    const base = origin || "https://splitledger.vercel.app";
+    const base = origin || "https://spledger.vercel.app";
     const shareUrl = `${base}/s/${detail.group.share_slug}`;
     await navigator.clipboard.writeText(shareUrl);
     setCopiedShare(true);
     setTimeout(() => setCopiedShare(false), 1800);
+  }
+
+  async function handleCopyTransferReminder(tr: SimplifiedTransfer) {
+    if (!detail) return;
+    const base = origin || "https://spledger.vercel.app";
+    const shareUrl = `${base}/s/${detail.group.share_slug}`;
+    const amt = formatMoney(tr.amountCents, detail.group.currency);
+    const msg = `Hey ${tr.fromName} — ${detail.group.name} simplified down to ${detail.ledger.simplifiedTransferCount} transfer${detail.ledger.simplifiedTransferCount === 1 ? "" : "s"}! Your balance is ${amt} to ${tr.toName}. Full breakdown: ${shareUrl}`;
+    await navigator.clipboard.writeText(msg);
+    const key = `${tr.fromMemberId}-${tr.toMemberId}`;
+    setCopiedReminderKey(key);
+    setTimeout(() => setCopiedReminderKey(null), 1800);
+  }
+
+  async function handleCopyFullSummary() {
+    if (!detail) return;
+    const base = origin || "https://spledger.vercel.app";
+    const shareUrl = `${base}/s/${detail.group.share_slug}`;
+    const lines = [
+      `${detail.group.name} — Settlement Summary (${formatMoney(detail.ledger.totalSpendCents, detail.group.currency)} total)`,
+      ...detail.ledger.transfers.map(
+        (tr) => `• ${tr.fromName} → ${tr.toName}: ${formatMoney(tr.amountCents, detail.group.currency)}`
+      ),
+      `Full ledger: ${shareUrl}`,
+    ];
+    await navigator.clipboard.writeText(lines.join("\n"));
+    setCopiedSummary(true);
+    setTimeout(() => setCopiedSummary(false), 1800);
+  }
+
+  async function handleSaveGroupSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!detail || !editGroupName.trim()) return;
+    setSavingSettings(true);
+    setSettingsSavedMsg(null);
+    try {
+      const res = await fetch(`/api/groups/${detail.group.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editGroupName.trim(),
+          description: editGroupDesc.trim() || null,
+          currency: editGroupCurrency,
+        }),
+      });
+      if (res.ok) {
+        await handleRefreshActiveGroup();
+        setSettingsSavedMsg("Group settings saved.");
+      }
+    } finally {
+      setSavingSettings(false);
+    }
   }
 
   async function handleLogout() {
@@ -633,6 +707,7 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
                     <button
                       type="button"
                       onClick={() => {
+                        setEditingExpense(null);
                         setAddExpenseKey((k) => k + 1);
                         setAddExpenseOpen(true);
                       }}
@@ -702,8 +777,9 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
                 </div>
               </div>
 
-              {/* TAB 1: Settle Up & Net Member Balances */}
+              {/* TAB 1: Settle Up, Net Member Balances, & Visual Debt Graph */}
               {tab === "settle" && (
+                <div className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                   {/* Left: Minimum-Transfer Settlement Plan */}
                   <section className="xl:col-span-6 rounded-xl border border-[#232830] bg-[#13171D] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] space-y-4">
@@ -717,11 +793,28 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
                           Greedy min-cash-flow algorithm collapses all pairwise debts
                         </p>
                       </div>
-                      {detail.ledger.transfersSaved > 0 && (
-                        <span className="shrink-0 whitespace-nowrap rounded-md border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 font-mono text-[10px] text-amber-300">
-                          {detail.ledger.rawPairwiseEdges} IOUs → {detail.ledger.simplifiedTransferCount} transfers
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {!detail.ledger.isAllSettled && (
+                          <button
+                            type="button"
+                            onClick={handleCopyFullSummary}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#252B35] bg-[#0D0F12] px-2 py-1 text-[10px] font-medium text-[#CBD5E1] hover:border-amber-400/40 hover:text-amber-300 cursor-pointer"
+                            title="Copy all transfers for group chat"
+                          >
+                            {copiedSummary ? (
+                              <Check className="h-3 w-3 text-emerald-400" />
+                            ) : (
+                              <MessageSquare className="h-3 w-3 text-amber-400" />
+                            )}
+                            {copiedSummary ? "Copied!" : "Copy Summary"}
+                          </button>
+                        )}
+                        {detail.ledger.transfersSaved > 0 && (
+                          <span className="shrink-0 whitespace-nowrap rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-1 font-mono text-[10px] text-amber-300">
+                            {detail.ledger.rawPairwiseEdges} → {detail.ledger.simplifiedTransferCount}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {detail.ledger.isAllSettled ? (
@@ -736,40 +829,58 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
                       </div>
                     ) : (
                       <div className="space-y-2.5">
-                        {detail.ledger.transfers.map((tr) => (
-                          <div
-                            key={`${tr.fromMemberId}-${tr.toMemberId}`}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#222831] bg-[#0F1319] px-4 py-3"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="rounded-md bg-rose-500/12 border border-rose-500/20 px-2 py-1 text-xs font-medium text-rose-300">
-                                {tr.fromName}
-                              </span>
-                              <ArrowRight className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
-                              <span className="rounded-md bg-emerald-500/12 border border-emerald-500/20 px-2 py-1 text-xs font-medium text-emerald-300">
-                                {tr.toName}
-                              </span>
-                            </div>
+                        {detail.ledger.transfers.map((tr) => {
+                          const remKey = `${tr.fromMemberId}-${tr.toMemberId}`;
+                          const isCopied = copiedReminderKey === remKey;
+                          return (
+                            <div
+                              key={remKey}
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#222831] bg-[#0F1319] px-4 py-3"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="rounded-md bg-rose-500/12 border border-rose-500/20 px-2 py-1 text-xs font-medium text-rose-300">
+                                  {tr.fromName}
+                                </span>
+                                <ArrowRight className="h-3.5 w-3.5 text-[#6B7280] shrink-0" />
+                                <span className="rounded-md bg-emerald-500/12 border border-emerald-500/20 px-2 py-1 text-xs font-medium text-emerald-300">
+                                  {tr.toName}
+                                </span>
+                              </div>
 
-                            <div className="flex items-center gap-3 shrink-0">
-                              <span className="font-mono text-sm font-semibold tabular-nums text-[#F3F5F8]">
-                                {formatMoney(tr.amountCents, currency)}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPrefillTransfer(tr);
-                                  setSettleKey((k) => k + 1);
-                                  setSettleOpen(true);
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20 cursor-pointer"
-                              >
-                                <Check className="h-3 w-3" />
-                                Mark Settled
-                              </button>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-mono text-sm font-semibold tabular-nums text-[#F3F5F8] mr-1">
+                                  {formatMoney(tr.amountCents, currency)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyTransferReminder(tr)}
+                                  title="Copy WhatsApp/chat payment reminder"
+                                  aria-label={`Copy payment reminder for ${tr.fromName}`}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#252B35] bg-[#13171D] px-2 py-1.5 text-[11px] font-medium text-[#CBD5E1] transition hover:border-amber-400/40 hover:text-amber-300 cursor-pointer"
+                                >
+                                  {isCopied ? (
+                                    <Check className="h-3 w-3 text-emerald-400" />
+                                  ) : (
+                                    <Copy className="h-3 w-3 text-amber-400" />
+                                  )}
+                                  {isCopied ? "Copied" : "Remind"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPrefillTransfer(tr);
+                                    setSettleKey((k) => k + 1);
+                                    setSettleOpen(true);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20 cursor-pointer"
+                                >
+                                  <Check className="h-3 w-3" />
+                                  Mark Settled
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
 
@@ -906,6 +1017,16 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
                     </div>
                   </section>
                 </div>
+
+                {/* Interactive Before vs. After Debt Graph Visualizer */}
+                <DebtGraphVisualizer
+                  currency={currency}
+                  balances={detail.ledger.balances}
+                  rawTransfers={detail.ledger.rawTransfers}
+                  simplifiedTransfers={detail.ledger.transfers}
+                  transferReductionPct={detail.ledger.transferReductionPct}
+                />
+                </div>
               )}
 
               {/* TAB 2: Expense Ledger */}
@@ -1015,15 +1136,30 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
                                   {formatMoney(exp.amount_cents, currency)}
                                 </td>
                                 <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteExpense(exp.id, exp.title)}
-                                    title="Delete expense"
-                                    aria-label={`Delete ${exp.title}`}
-                                    className="rounded-md p-1.5 text-[#7C8594] hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingExpense(exp);
+                                        setAddExpenseKey((k) => k + 1);
+                                        setAddExpenseOpen(true);
+                                      }}
+                                      title="Edit expense"
+                                      aria-label={`Edit ${exp.title}`}
+                                      className="rounded-md p-1.5 text-[#7C8594] hover:bg-[#232830] hover:text-amber-300 cursor-pointer"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteExpense(exp.id, exp.title)}
+                                      title="Delete expense"
+                                      aria-label={`Delete ${exp.title}`}
+                                      className="rounded-md p-1.5 text-[#7C8594] hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             ))
@@ -1035,7 +1171,7 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
                 </div>
               )}
 
-              {/* TAB 3: Charts & Group Members Manager */}
+              {/* TAB 3: Charts, Group Settings, & Members Manager */}
               {tab === "analytics" && (
                 <div className="space-y-4">
                   <LedgerCharts
@@ -1043,6 +1179,94 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
                     categories={detail.ledger.categories}
                     balances={detail.ledger.balances}
                   />
+
+                  {/* Inline Group Settings */}
+                  <section className="rounded-xl border border-[#232830] bg-[#13171D] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#F3F5F8]">
+                          <Settings2 className="h-3.5 w-3.5 text-amber-400" />
+                          Group Settings
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#7C8594]">
+                          Update group title, description, or display currency
+                        </p>
+                      </div>
+                      {settingsSavedMsg && (
+                        <span className="font-mono text-[11px] text-emerald-400">
+                          {settingsSavedMsg}
+                        </span>
+                      )}
+                    </div>
+
+                    <form
+                      onSubmit={handleSaveGroupSettings}
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-12"
+                    >
+                      <div className="sm:col-span-4">
+                        <label
+                          htmlFor="gs-name"
+                          className="mb-1 block text-[11px] font-medium text-[#8B93A1]"
+                        >
+                          Group Name
+                        </label>
+                        <input
+                          id="gs-name"
+                          type="text"
+                          value={editGroupName}
+                          onChange={(e) => setEditGroupName(e.target.value)}
+                          required
+                          className="w-full rounded-lg border border-[#252B35] bg-[#0D0F12] px-3 py-2 text-xs text-[#F3F5F8] focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-5">
+                        <label
+                          htmlFor="gs-desc"
+                          className="mb-1 block text-[11px] font-medium text-[#8B93A1]"
+                        >
+                          Description
+                        </label>
+                        <input
+                          id="gs-desc"
+                          type="text"
+                          value={editGroupDesc}
+                          onChange={(e) => setEditGroupDesc(e.target.value)}
+                          placeholder="Trip details or billing cycle"
+                          className="w-full rounded-lg border border-[#252B35] bg-[#0D0F12] px-3 py-2 text-xs text-[#F3F5F8] placeholder:text-[#6B7280] focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label
+                          htmlFor="gs-cur"
+                          className="mb-1 block text-[11px] font-medium text-[#8B93A1]"
+                        >
+                          Currency
+                        </label>
+                        <select
+                          id="gs-cur"
+                          value={editGroupCurrency}
+                          onChange={(e) => setEditGroupCurrency(e.target.value as CurrencyCode)}
+                          className="w-full rounded-lg border border-[#252B35] bg-[#0D0F12] px-2 py-2 font-mono text-xs text-[#F3F5F8] focus:border-amber-400 focus:outline-none"
+                        >
+                          {CURRENCIES.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2 flex items-end">
+                        <button
+                          type="submit"
+                          disabled={savingSettings || !editGroupName.trim()}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/12 px-3 py-2 text-xs font-medium text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          {savingSettings ? "Saving..." : "Save"}
+                        </button>
+                      </div>
+                    </form>
+                  </section>
 
                   <section className="rounded-xl border border-[#232830] bg-[#13171D] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1173,7 +1397,11 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
             groupId={detail.group.id}
             currency={detail.group.currency}
             members={detail.members}
-            onClose={() => setAddExpenseOpen(false)}
+            editingExpense={editingExpense}
+            onClose={() => {
+              setAddExpenseOpen(false);
+              setEditingExpense(null);
+            }}
             onSaved={handleRefreshActiveGroup}
           />
 

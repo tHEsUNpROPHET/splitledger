@@ -71,6 +71,77 @@ export function splitPercentageCents(
   }));
 }
 
+export interface BillLineItem {
+  label: string;
+  amountCents: number;
+  memberIds: string[];
+}
+
+/**
+ * Splits itemized restaurant/receipt line items among checked participants,
+ * then distributes optional tip/tax pro-rata using Largest Remainder (Hamilton) rounding.
+ * Invariant: sum(shares.shareCents) === subtotalCents + tipCents.
+ */
+export function splitItemizedCents(
+  items: BillLineItem[],
+  tipPercent = 0
+): {
+  subtotalCents: number;
+  tipCents: number;
+  totalCents: number;
+  shares: { memberId: string; shareCents: number }[];
+} {
+  const memberSubtotals = new Map<string, number>();
+  let subtotalCents = 0;
+
+  for (const item of items) {
+    if (item.amountCents <= 0 || item.memberIds.length === 0) continue;
+    subtotalCents += item.amountCents;
+    const itemSplits = splitEqualCents(item.amountCents, item.memberIds);
+    for (const sp of itemSplits) {
+      memberSubtotals.set(
+        sp.memberId,
+        (memberSubtotals.get(sp.memberId) ?? 0) + sp.shareCents
+      );
+    }
+  }
+
+  const safeTipPct = Number.isFinite(tipPercent) && tipPercent > 0 ? tipPercent : 0;
+  const tipCents = Math.round((subtotalCents * safeTipPct) / 100);
+  const totalCents = subtotalCents + tipCents;
+
+  if (subtotalCents === 0) {
+    return { subtotalCents: 0, tipCents: 0, totalCents: 0, shares: [] };
+  }
+
+  const entries = Array.from(memberSubtotals.entries()).map(([memberId, sub], idx) => {
+    const rawTip = (tipCents * sub) / subtotalCents;
+    const flooredTip = Math.floor(rawTip);
+    return {
+      idx,
+      memberId,
+      sub,
+      flooredTip,
+      fraction: rawTip - flooredTip,
+    };
+  });
+
+  const allocatedTip = entries.reduce((acc, e) => acc + e.flooredTip, 0);
+  const remTip = tipCents - allocatedTip;
+  const sorted = [...entries].sort((a, b) => b.fraction - a.fraction || a.idx - b.idx);
+  const bonusIdx = new Set<number>();
+  for (let i = 0; i < remTip; i++) {
+    bonusIdx.add(sorted[i % sorted.length].idx);
+  }
+
+  const shares = entries.map((e) => ({
+    memberId: e.memberId,
+    shareCents: e.sub + e.flooredTip + (bonusIdx.has(e.idx) ? 1 : 0),
+  }));
+
+  return { subtotalCents, tipCents, totalCents, shares };
+}
+
 /**
  * Computes net integer-cents balances, counts raw pairwise IOU edges before
  * simplification, and executes the greedy min-cash-flow debt simplification algorithm.
@@ -174,11 +245,24 @@ export function computeGroupLedger(
 
   balances.sort((a, b) => b.netCents - a.netCents || a.name.localeCompare(b.name));
 
-  // Count non-zero pairwise IOU edges remaining before simplification
-  let rawPairwiseEdges = 0;
-  for (const net of pairwise.values()) {
-    if (Math.abs(net) > 0) rawPairwiseEdges++;
+  // Build raw pairwise IOU edges remaining before multi-party simplification
+  const rawTransfers: SimplifiedTransfer[] = [];
+  for (const [pairKey, net] of pairwise.entries()) {
+    if (net === 0) continue;
+    const [aId, bId] = pairKey.split("|");
+    const fromId = net > 0 ? aId : bId;
+    const toId = net > 0 ? bId : aId;
+    const amountCents = Math.abs(net);
+    rawTransfers.push({
+      fromMemberId: fromId,
+      fromName: memberMap.get(fromId)?.name ?? "Member",
+      toMemberId: toId,
+      toName: memberMap.get(toId)?.name ?? "Member",
+      amountCents,
+    });
   }
+  rawTransfers.sort((a, b) => b.amountCents - a.amountCents);
+  const rawPairwiseEdges = rawTransfers.length;
 
   // Greedy Min-Cash-Flow Debt Simplification
   const creditors = balances
@@ -248,6 +332,7 @@ export function computeGroupLedger(
     transferReductionPct,
     isAllSettled: simplifiedTransferCount === 0,
     balances,
+    rawTransfers,
     transfers,
     categories,
   };

@@ -14,7 +14,7 @@ const createExpenseSchema = z.object({
   category: z.string().trim().min(1).max(40).optional(),
   amountCents: z.number().int().min(1, "Amount must be greater than zero.").max(100_000_000),
   paidByMemberId: z.string().trim().min(1, "Select who paid."),
-  splitType: z.enum(["equal", "exact", "percentage"]),
+  splitType: z.enum(["equal", "exact", "percentage", "itemized"]),
   expenseDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format.")
@@ -97,7 +97,7 @@ export async function POST(
         );
       }
       finalSplits = splitEqualCents(amountCents, targetIds);
-    } else if (splitType === "exact") {
+    } else if (splitType === "exact" || splitType === "itemized") {
       const entries = (parsed.data.exactSplits ?? []).filter(
         (s) => validMemberIds.has(s.memberId) && s.shareCents > 0
       );
@@ -105,7 +105,7 @@ export async function POST(
       if (entries.length === 0 || sumCents !== amountCents) {
         return NextResponse.json(
           {
-            error: `Exact split shares must sum to the exact expense total (difference: ${((amountCents - sumCents) / 100).toFixed(2)}).`,
+            error: `Split shares must sum to the exact expense total (difference: ${((amountCents - sumCents) / 100).toFixed(2)}).`,
           },
           { status: 400 }
         );

@@ -1,4 +1,4 @@
-export type SplitType = "equal" | "exact" | "percentage";
+export type SplitType = "equal" | "exact" | "percentage" | "itemized";
 
 export const EXPENSE_CATEGORIES = [
   "Lodging",
@@ -118,6 +118,7 @@ export interface LedgerAnalytics {
   transferReductionPct: number;
   isAllSettled: boolean;
   balances: MemberBalance[];
+  rawTransfers: SimplifiedTransfer[];
   transfers: SimplifiedTransfer[];
   categories: CategoryBreakdown[];
 }
