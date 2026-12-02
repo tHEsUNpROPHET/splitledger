@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, X } from "lucide-react";
-import type { MemberRecord, SimplifiedTransfer } from "@/lib/types";
-import { parseMoneyToCents } from "@/lib/utils";
+import { AlertTriangle, ArrowLeftRight, X } from "lucide-react";
+import type { MemberBalance, MemberRecord, SimplifiedTransfer } from "@/lib/types";
+import { formatMoney, parseMoneyToCents } from "@/lib/utils";
 
 interface SettleModalProps {
   open: boolean;
   groupId: string;
   currency: string;
   members: MemberRecord[];
+  balances: MemberBalance[];
+  transfers: SimplifiedTransfer[];
   prefillTransfer?: SimplifiedTransfer | null;
   onClose: () => void;
   onSettled: () => Promise<void>;
@@ -20,18 +22,22 @@ export function SettleModal({
   groupId,
   currency,
   members,
+  balances,
+  transfers,
   prefillTransfer,
   onClose,
   onSettled,
 }: SettleModalProps) {
+  const defaultTransfer = prefillTransfer ?? transfers[0] ?? null;
+
   const [fromMemberId, setFromMemberId] = useState(
-    prefillTransfer?.fromMemberId ?? members[0]?.id ?? ""
+    defaultTransfer?.fromMemberId ?? members[0]?.id ?? ""
   );
   const [toMemberId, setToMemberId] = useState(
-    prefillTransfer?.toMemberId ?? members[1]?.id ?? members[0]?.id ?? ""
+    defaultTransfer?.toMemberId ?? members[1]?.id ?? members[0]?.id ?? ""
   );
   const [amountInput, setAmountInput] = useState(
-    prefillTransfer ? (prefillTransfer.amountCents / 100).toFixed(2) : ""
+    defaultTransfer ? (defaultTransfer.amountCents / 100).toFixed(2) : ""
   );
   const [settledAt, setSettledAt] = useState(() => new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState(prefillTransfer ? "Bank / Revolut transfer" : "");
@@ -39,6 +45,39 @@ export function SettleModal({
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const balanceMap = new Map(balances.map((b) => [b.memberId, b]));
+  const fromBal = balanceMap.get(fromMemberId);
+  const toBal = balanceMap.get(toMemberId);
+  const enteredCents = parseMoneyToCents(amountInput) ?? 0;
+
+  const matchingTransfer = transfers.find(
+    (t) => t.fromMemberId === fromMemberId && t.toMemberId === toMemberId
+  );
+  const reverseTransfer = transfers.find(
+    (t) => t.fromMemberId === toMemberId && t.toMemberId === fromMemberId
+  );
+
+  // Detect backwards direction (creditor paying debtor) or overpayment
+  const isBackwards =
+    Boolean(reverseTransfer) ||
+    (fromBal !== undefined && toBal !== undefined && fromBal.netCents >= 0 && toBal.netCents < 0);
+  const fromOwesCents = fromBal && fromBal.netCents < 0 ? -fromBal.netCents : 0;
+  const isOverpayment =
+    !isBackwards && fromOwesCents > 0 && enteredCents > fromOwesCents;
+
+  function handleSwap() {
+    const prevFrom = fromMemberId;
+    const prevTo = toMemberId;
+    setFromMemberId(prevTo);
+    setToMemberId(prevFrom);
+    const rev = transfers.find(
+      (t) => t.fromMemberId === prevTo && t.toMemberId === prevFrom
+    );
+    if (rev) {
+      setAmountInput((rev.amountCents / 100).toFixed(2));
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -108,7 +147,7 @@ export function SettleModal({
           <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
             <div>
               <label htmlFor="st-from" className="mb-1.5 block text-xs font-medium text-[#949BA8]">
-                Paid By
+                Paid By (Sender)
               </label>
               <select
                 id="st-from"
@@ -123,9 +162,15 @@ export function SettleModal({
                 ))}
               </select>
             </div>
-            <div className="pb-2 text-[#6B7280]">
-              <ArrowRight className="h-4 w-4" />
-            </div>
+            <button
+              type="button"
+              onClick={handleSwap}
+              title="Swap sender and recipient"
+              aria-label="Swap sender and recipient"
+              className="mb-0.5 rounded-lg border border-[#252B35] bg-[#0D0F12] p-2 text-[#949BA8] transition hover:border-amber-400/40 hover:text-amber-300 cursor-pointer"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+            </button>
             <div>
               <label htmlFor="st-to" className="mb-1.5 block text-xs font-medium text-[#949BA8]">
                 Received By
@@ -144,6 +189,59 @@ export function SettleModal({
               </select>
             </div>
           </div>
+
+          {/* Live Direction / Balance Guard */}
+          {isBackwards && fromBal && toBal && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[11px] text-amber-200 space-y-1.5">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-400" />
+                <span>
+                  <strong>Direction check:</strong> {fromBal.name} is currently owed{" "}
+                  <span className="font-mono">{formatMoney(fromBal.netCents, currency, true)}</span>{" "}
+                  while {toBal.name} owes{" "}
+                  <span className="font-mono">{formatMoney(Math.abs(toBal.netCents), currency)}</span>.
+                  Recording {fromBal.name} → {toBal.name} will increase {toBal.name}&apos;s debt.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSwap}
+                className="rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-medium text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+              >
+                Swap to {toBal.name} → {fromBal.name}
+              </button>
+            </div>
+          )}
+
+          {!isBackwards && matchingTransfer && (
+            <div className="flex items-center justify-between rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-2 text-[11px] text-emerald-300">
+              <span>
+                Suggested transfer: <strong className="font-mono">{formatMoney(matchingTransfer.amountCents, currency)}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setAmountInput((matchingTransfer.amountCents / 100).toFixed(2))}
+                className="underline hover:text-emerald-200 cursor-pointer"
+              >
+                Use exact
+              </button>
+            </div>
+          )}
+
+          {isOverpayment && fromBal && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-400" />
+              <span>
+                {fromBal.name} only owes{" "}
+                <span className="font-mono">{formatMoney(fromOwesCents, currency)}</span>. Recording{" "}
+                <span className="font-mono">{formatMoney(enteredCents, currency)}</span> will create a{" "}
+                <span className="font-mono">
+                  {formatMoney(enteredCents - fromOwesCents, currency)}
+                </span>{" "}
+                credit balance in {fromBal.name}&apos;s favor.
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>

@@ -1411,6 +1411,8 @@ export function LedgerDashboardClient({ user }: LedgerDashboardClientProps) {
             groupId={detail.group.id}
             currency={detail.group.currency}
             members={detail.members}
+            balances={detail.ledger.balances}
+            transfers={detail.ledger.transfers}
             prefillTransfer={prefillTransfer}
             onClose={() => setSettleOpen(false)}
             onSettled={handleRefreshActiveGroup}

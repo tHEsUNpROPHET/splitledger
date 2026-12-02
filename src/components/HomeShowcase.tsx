@@ -20,18 +20,18 @@ interface HeroUser {
 }
 
 const DEMO_BALANCES = [
-  { name: "Wojciech", paid: "€1,240.00", net: "+€631.95", positive: true },
-  { name: "Lucas", paid: "€336.50", net: "-€125.08", positive: false },
-  { name: "Elena", paid: "€334.00", net: "-€107.09", positive: false },
-  { name: "Maya", paid: "€257.60", net: "-€203.98", positive: false },
-  { name: "Tomas", paid: "€94.00", net: "-€195.80", positive: false },
+  { name: "David", paid: "€1,240.00", net: "+€608.74", positive: true },
+  { name: "Elena", paid: "€334.00", net: "-€90.25", positive: false },
+  { name: "Lucas", paid: "€336.50", net: "-€121.92", positive: false },
+  { name: "Tomas", paid: "€94.00", net: "-€176.42", positive: false },
+  { name: "Maya", paid: "€257.60", net: "-€220.15", positive: false },
 ];
 
 const DEMO_TRANSFERS = [
-  { from: "Maya", to: "Wojciech", amount: "€203.98" },
-  { from: "Tomas", to: "Wojciech", amount: "€195.80" },
-  { from: "Lucas", to: "Wojciech", amount: "€125.08" },
-  { from: "Elena", to: "Wojciech", amount: "€107.09" },
+  { from: "Maya", to: "David", amount: "€220.15" },
+  { from: "Tomas", to: "David", amount: "€176.42" },
+  { from: "Lucas", to: "David", amount: "€121.92" },
+  { from: "Elena", to: "David", amount: "€90.25" },
 ];
 
 export function HomeHeroActions({ initialUser = null }: { initialUser?: HeroUser | null }) {

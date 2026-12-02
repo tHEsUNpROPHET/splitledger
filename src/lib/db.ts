@@ -200,7 +200,7 @@ async function seedDemoGroups(userId: string): Promise<void> {
   `;
 
   const lisbonNames = [
-    { name: "Wojciech", email: "wojciech@studio.example" },
+    { name: "David", email: "david@studio.example" },
     { name: "Maya", email: "maya@studio.example" },
     { name: "Lucas", email: "lucas@studio.example" },
     { name: "Elena", email: "elena@studio.example" },
@@ -229,7 +229,7 @@ async function seedDemoGroups(userId: string): Promise<void> {
       title: "Chiado Courtyard Loft (4 Nights)",
       category: "Lodging",
       amountCents: 112000,
-      paidBy: "Wojciech",
+      paidBy: "David",
       splitType: "equal",
       dateOffset: -12,
       notes: "Booked directly with host; 3 bedrooms + terrace.",
@@ -253,7 +253,7 @@ async function seedDemoGroups(userId: string): Promise<void> {
       dateOffset: -10,
       notes: "Exact dish split — Elena & Tomas skipped wine pairing.",
       exactCents: {
-        Wojciech: 6250,
+        David: 6250,
         Maya: 5900,
         Lucas: 6100,
         Elena: 4100,
@@ -276,7 +276,7 @@ async function seedDemoGroups(userId: string): Promise<void> {
       paidBy: "Tomas",
       splitType: "equal",
       dateOffset: -9,
-      participants: ["Wojciech", "Maya", "Lucas", "Tomas"],
+      participants: ["David", "Maya", "Lucas", "Tomas"],
     },
     {
       title: "Grocery Run & Morning Espresso",
@@ -291,12 +291,12 @@ async function seedDemoGroups(userId: string): Promise<void> {
       title: "LX Factory Rooftop Drinks",
       category: "Dining",
       amountCents: 12000,
-      paidBy: "Wojciech",
+      paidBy: "David",
       splitType: "percentage",
       dateOffset: -8,
       notes: "Weighted split based on rounds ordered.",
       percentages: {
-        Wojciech: 25,
+        David: 25,
         Maya: 25,
         Lucas: 25,
         Elena: 15,
@@ -329,7 +329,7 @@ async function seedDemoGroups(userId: string): Promise<void> {
       splitType: "equal",
       dateOffset: -6,
       notes: "Reference monographs for studio library.",
-      participants: ["Wojciech", "Maya", "Elena"],
+      participants: ["David", "Maya", "Elena"],
     },
   ];
 
@@ -342,7 +342,7 @@ async function seedDemoGroups(userId: string): Promise<void> {
       ${generateId("stl")},
       ${lisbonId},
       ${lisbonMemberIds["Tomas"]},
-      ${lisbonMemberIds["Wojciech"]},
+      ${lisbonMemberIds["David"]},
       ${15000},
       ${isoDateOffset(-4)},
       ${"SEPA transfer for lodging share"}
@@ -365,7 +365,7 @@ async function seedDemoGroups(userId: string): Promise<void> {
   `;
 
   const loftNames = [
-    { name: "Wojciech", email: "wojciech@loft.example" },
+    { name: "David", email: "david@loft.example" },
     { name: "Kuba", email: "kuba@loft.example" },
     { name: "Ania", email: "ania@loft.example" },
   ];
@@ -392,7 +392,7 @@ async function seedDemoGroups(userId: string): Promise<void> {
       title: "Electricity & Heating Bill (Nov)",
       category: "Utilities",
       amountCents: 64200,
-      paidBy: "Wojciech",
+      paidBy: "David",
       splitType: "equal",
       dateOffset: -9,
       participants: allLoft,
@@ -419,10 +419,10 @@ async function seedDemoGroups(userId: string): Promise<void> {
       title: "Specialty Coffee Beans & Filters",
       category: "Groceries",
       amountCents: 14800,
-      paidBy: "Wojciech",
+      paidBy: "David",
       splitType: "equal",
       dateOffset: -3,
-      participants: ["Wojciech", "Kuba"],
+      participants: ["David", "Kuba"],
     },
     {
       title: "Cleaning & Kitchen Supplies",
