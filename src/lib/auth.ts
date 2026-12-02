@@ -10,10 +10,12 @@ export interface SessionUser {
 }
 
 function getSecretKey(): Uint8Array {
-  const secret =
-    process.env.JWT_SECRET ||
-    "splitledger-dev-secret-change-in-production-env";
-  return new TextEncoder().encode(secret);
+  const secret = process.env.JWT_SECRET;
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("JWT_SECRET must be set in production");
+  }
+  // Fixed fallback is for local development only; production never reaches it.
+  return new TextEncoder().encode(secret || "splitledger-dev-only-secret");
 }
 
 export async function signSessionToken(user: SessionUser): Promise<string> {
