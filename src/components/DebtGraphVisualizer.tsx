@@ -21,14 +21,15 @@ interface PositionedNode {
   y: number;
   labelX: number;
   labelY: number;
+  textAnchor: "start" | "middle" | "end";
 }
 
-const SVG_W = 400;
-const SVG_H = 276;
+const SVG_W = 420;
+const SVG_H = 280;
 const CX = SVG_W / 2;
-const CY = 136;
-const RX = 128;
-const RY = 86;
+const CY = 140;
+const RX = 122;
+const RY = 84;
 const NODE_R = 19;
 
 function layoutNodes(balances: MemberBalance[]): PositionedNode[] {
@@ -36,11 +37,14 @@ function layoutNodes(balances: MemberBalance[]): PositionedNode[] {
   if (n === 0) return [];
   return balances.map((b, i) => {
     const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
-    const x = CX + RX * Math.cos(angle);
-    const y = CY + RY * Math.sin(angle);
-    const labelOffset = 31;
-    const labelX = CX + (RX + labelOffset) * Math.cos(angle);
-    const labelY = CY + (RY + labelOffset * 0.85) * Math.sin(angle);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const x = CX + RX * cos;
+    const y = CY + RY * sin;
+    const textAnchor: "start" | "middle" | "end" =
+      cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
+    const labelX = x + cos * (NODE_R + 9);
+    const labelY = y + sin * (NODE_R + 13);
     return {
       memberId: b.memberId,
       name: b.name,
@@ -49,6 +53,7 @@ function layoutNodes(balances: MemberBalance[]): PositionedNode[] {
       y,
       labelX,
       labelY,
+      textAnchor,
     };
   });
 }
@@ -299,7 +304,7 @@ function GraphPanel({
                 <text
                   x={node.labelX}
                   y={node.labelY}
-                  textAnchor="middle"
+                  textAnchor={node.textAnchor}
                   dominantBaseline="central"
                   fill={isHovered ? "#FFFFFF" : "#949BA8"}
                   fontSize="10.5"
